@@ -3,8 +3,8 @@ main = "src/index.js"
 compatibility_date = "2025-09-01"
 
 [vars]
-ALLOWED_ORIGIN = "https://www.lamassu.io"
-REDIRECT_URI = "https://www.lamassu.io/research/"
+ALLOWED_ORIGIN = "https://lamassu.io"
+REDIRECT_URI = "https://lamassu.io/research/"
 CONTENT_REPO = "lamassuiot/research-content"
 GITHUB_CLIENT_ID = "Iv23li9ykunNUIBv7qWr"
 
