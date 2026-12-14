@@ -284,7 +284,11 @@ footer.foot nav{display:flex;gap:16px;flex-wrap:wrap;margin-top:6px}
 
 /* embedded rich reports */
 .report-frame{width:100%;border:1px solid var(--rule);border-radius:12px;display:block;min-height:400px;background:#fff}
-.report-bar{display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:15px;color:var(--ink-3);margin:0 0 8px;flex-wrap:wrap}
+.report-bar{display:flex;gap:12px;align-items:center;justify-content:space-between;margin:24px 0 10px;flex-wrap:wrap}
+.report-label{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.report-label strong{font-size:15px;color:var(--ink);font-weight:700}
+.report-label span{font-size:13px;color:var(--ink-3)}
+#widen[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
 
 /* special pages */
 .mw-cols{columns:3 220px;column-gap:32px;margin-top:8px}
@@ -449,7 +453,6 @@ h2.rev-h{font-size:20px;font-weight:700;letter-spacing:-.01em;margin:28px 0 12px
 
 body.wide .shell{grid-template-columns:minmax(0,1fr);max-width:none}
 body.wide .side{display:none}
-body.wide .infobox{display:none}
 
 /* users, permissions, sign-in */
 .user-dd summary{list-style:none;display:flex;align-items:center;gap:8px;cursor:pointer;padding:4px 10px 4px 4px;border-radius:999px;border:1px solid transparent;color:var(--ink-2);font-size:15px;max-width:260px}
@@ -753,11 +756,17 @@ body.tree-off.toc-off .toc-toggle .ms{transform:rotate(-90deg)}
   body.tree-off.proj-mode.has-toc:not(.menu-off) .side{grid-template-columns:46px 14px minmax(0,1fr)}
   body.toc-off.proj-mode.has-toc:not(.menu-off) .side{grid-template-columns:minmax(0,1fr) 14px 46px}
   body.tree-off.toc-off.proj-mode.has-toc:not(.menu-off) .side{grid-template-columns:46px 14px 46px}
+  /* When both panels are collapsed, their saved expanded width must not leave an empty column. */
+  body.proj-mode.has-toc.tree-off.toc-off:not(.menu-off):not(.wide) .shell{grid-template-columns:130px minmax(0,1fr);max-width:none}
+  /* Project layout rules otherwise override the full-width mode. */
+  body.proj-mode.wide .shell{grid-template-columns:minmax(0,1fr);max-width:none}
+  body.proj-mode.wide .side{display:none}
   body.toc-off.proj-mode.has-toc .toc-side{overflow:visible;mask-image:none;-webkit-mask-image:none;scrollbar-gutter:auto}
   body.toc-off.proj-mode.has-toc .toc-toggle{flex-direction:column;justify-content:flex-start;gap:10px;padding:10px 0;background:var(--paper);border:1px solid var(--rule);border-radius:12px}
   body.toc-off.proj-mode.has-toc .toc-toggle .eyebrow{writing-mode:vertical-rl;letter-spacing:.2em}
   body.toc-off.proj-mode.has-toc .toc-toggle .eyebrow::before{display:none}
 }
+@media (max-width:1000px){#widen{display:none}}
 .prose pre.mermaid-block{white-space:normal;clear:both;background:var(--paper);border:1px solid var(--rule);padding:16px}
 .prose pre.mermaid-block > code{display:block;white-space:pre;overflow:auto}
 .prose pre.mermaid-ready > code{display:none}
@@ -1220,6 +1229,10 @@ class GitHubStore{
     catch(e){ if(e.status === 404) return null; throw e; }
     if(gen !== this._readGen) return text;
     return this._cacheContent(key, text);
+  }
+  async getLiveLamassuFindings(){
+    const path = `/repos/${this.full}/contents/projects/general/pages/lamassu-bugs/v2/findings/hallazgos.json?ref=${encodeURIComponent(this.branch)}`;
+    return this._rawText(path, false);
   }
   async getLatestContent(slug, format){    // for the search index: no commit id needed
     return this._rawText(`/repos/${this.full}/contents/${this.pageDir(slug)}/content.${contentFormat(format)}?ref=${this.branch}`, true);
@@ -2054,6 +2067,17 @@ function reportToc(html){
   }catch{ return []; }
 }
 let activeFrame = null;
+addEventListener("message", async e => {
+  const frame = activeFrame;
+  if(!frame || e.source !== frame.contentWindow || frame.dataset.liveFindings !== "true" || e.data?.kbGetLamassuFindings !== true) return;
+  try {
+    if(typeof S.store?.getLiveLamassuFindings !== "function") throw new Error("Unavailable");
+    const json = await S.store.getLiveLamassuFindings();
+    if(activeFrame === frame) frame.contentWindow.postMessage({kbLamassuFindings:json}, "*");
+  } catch {
+    if(activeFrame === frame) frame.contentWindow.postMessage({kbLamassuFindingsError:true}, "*");
+  }
+});
 addEventListener("message", e => {
   if(!activeFrame || e.source !== activeFrame.contentWindow || !e.data || !e.data.kbFrame) return;
   if(e.data.h) activeFrame.style.height = Math.min(Math.max(400, e.data.h + 4), 200000) + "px";
@@ -2635,12 +2659,12 @@ async function viewArticle(slug, revId){
     <div class="sitesub">From ${SITE}, the Lamassu research wiki</div>${oldNote}${statusNote}`;
   if((rev.format||page.format) === "html"){
     setMainFor(nav, `${head}${info}
-      <div class="report-bar"><span>Rich report (HTML), rendered in an isolated sandbox: its scripts cannot reach this wiki or your session.</span>
-      <button class="btn small" id="widen" aria-pressed="false"><span class="ms" aria-hidden="true">width_full</span>Full width</button></div>
+      <div class="report-bar"><div class="report-label"><strong>Report</strong><span>Interactive content · isolated view</span></div>
+      <button class="btn small" id="widen" aria-pressed="false" title="Hide navigation and expand the report"><span class="ms" aria-hidden="true">width_full</span><span>Expand view</span></button></div>
       <iframe class="report-frame" id="rf" title="${esc(page.title)}" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>
       ${subs}${cats}${foot}`);
-    const f = $("#rf"); activeFrame = f; f.srcdoc = frameDoc(rev.content);
-    $("#widen").onclick = e => { const on = document.body.classList.toggle("wide"); e.currentTarget.setAttribute("aria-pressed", on); };
+    const f = $("#rf"); activeFrame = f; f.dataset.liveFindings = String(slug === "lamassu-bugs-v2-findings" && !revId); f.srcdoc = frameDoc(rev.content);
+    $("#widen").onclick = e => { const on = document.body.classList.toggle("wide"); e.currentTarget.setAttribute("aria-pressed", on); e.currentTarget.lastElementChild.textContent = on ? "Exit expanded view" : "Expand view"; e.currentTarget.title = on ? "Restore navigation and normal width" : "Hide navigation and expand the report"; syncSide(); };
     setSideToc(reportToc(rev.content), id => f.contentWindow && f.contentWindow.postMessage({kbGo:id}, "*"));
   } else if(isStructured(rev.format||page.format)){
     setMainFor(nav, `${head}${info}<div id="data-view"></div>${subs}${cats}${foot}`);
@@ -3951,7 +3975,8 @@ function setupResizer(){
   const applySaved = () => { for(const m of ["n", "p"]){ const v = parseInt(lsGet("kb.sidew." + m) || "", 10); if(v > 0){ root.style.setProperty("--sidew-" + m, v + "px"); body.classList.add("sw-" + m); } else { root.style.removeProperty("--sidew-" + m); body.classList.remove("sw-" + m); } } };
   placeResizer = () => {
     const r = $("#side").getBoundingClientRect(), top = Math.max(r.top, 70), bottom = Math.min(r.bottom, innerHeight);
-    const show = !isNarrow() && r.width > 40 && bottom - top > 80 && !body.classList.contains("gated") && !body.classList.contains("wide");
+    const collapsed = body.classList.contains("proj-mode") && body.classList.contains("has-toc") && body.classList.contains("tree-off") && body.classList.contains("toc-off") && !body.classList.contains("menu-off");
+    const show = !isNarrow() && r.width > 40 && bottom - top > 80 && !body.classList.contains("gated") && !body.classList.contains("wide") && !collapsed;
     h.hidden = !show; if(!show) return;
     h.style.left = Math.round(r.right + 5) + "px"; h.style.top = Math.round(top) + "px"; h.style.height = Math.round(bottom - top) + "px";
     h.setAttribute("aria-valuenow", Math.round(colWidth()));
